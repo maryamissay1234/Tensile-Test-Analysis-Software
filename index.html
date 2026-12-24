@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tensile Test Analysis Software</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f2557" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="app_logo.png" alt="App Logo" class="badge-img" />
+      <div>
+        <h1>Tensile Test Analysis Software</h1>
+        <p>42 Engineering Materials · Stress–Strain Curve · History & Professional PDF Reports</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="btnSaveTest" class="btn btn-primary" title="Save current test to History">💾 Save to History</button>
+      <button id="btnPdfCurrent" class="btn btn-purple">📄 PDF Report</button>
+      <button id="btnCsvCurrent" class="btn btn-green">📊 Export CSV</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="analyzer">1. Analyzer & Graphs</button>
+    <button class="tab" data-tab="history">2. Testing & Export History <span id="historyCount" class="pill">0</span></button>
+  </nav>
+
+  <main>
+    <!-- TAB 1: ANALYZER -->
+    <section id="tab-analyzer" class="tab-panel active">
+      <div class="grid-layout">
+        <!-- LEFT PANEL -->
+        <aside class="card input-panel">
+          <h2>Specimen Geometry & Material</h2>
+
+          <label>Bar Geometry</label>
+          <select id="geometrySelect">
+            <option value="circular">Circular Bar (πd²/4)</option>
+            <option value="rectangular">Rectangular Bar (w × t)</option>
+            <option value="tapered_circular">Tapered Circular Bar (min d)</option>
+            <option value="tapered_rect">Tapered Rectangular Bar (min w × t)</option>
+          </select>
+
+          <div id="geomFields" class="row-grid"></div>
+
+          <label>Material Preset <span class="muted">(42 Alloys & Series)</span></label>
+          <select id="presetSelect"></select>
+
+          <div>
+            <label>Tester Name</label>
+            <input id="testerName" type="text" placeholder="e.g. Maryam Issay" />
+          </div>
+          <div class="row-grid two-col">
+            <div>
+              <label>Material / Specimen Name</label>
+              <input id="materialName" type="text" placeholder="e.g. Mild Steel" />
+            </div>
+            <div>
+              <label>Gauge Length L₀ (mm)</label>
+              <input id="gaugeLength" type="number" step="any" value="50" />
+            </div>
+          </div>
+
+          <div class="row-grid two-col">
+            <div>
+              <label>Fracture Ext. ΔL_f (mm)</label>
+              <input id="fractureExt" type="number" step="any" value="12" />
+            </div>
+            <div>
+              <label>Elastic Points Count</label>
+              <input id="elasticPts" type="number" min="2" step="1" value="3" />
+            </div>
+          </div>
+
+          <label>Force (N) & Extension (mm) — <span class="muted">one pair per line</span></label>
+          <textarea id="rawData" rows="8"></textarea>
+
+          <div id="statusBar" class="status info">Ready — select any material to analyze live.</div>
+
+          <div class="btn-row">
+            <button id="btnAnalyze" class="btn btn-primary">▶ Analyze & Plot</button>
+            <button id="btnClear" class="btn btn-light">Clear Data</button>
+            <button id="btnReset" class="btn btn-light">Reset</button>
+          </div>
+        </aside>
+
+        <!-- RIGHT PANEL -->
+        <section class="right-panel">
+          <div class="kpi-grid">
+            <div class="kpi blue"><span>Governing Area</span><strong id="kpiArea">—</strong><small>mm²</small></div>
+            <div class="kpi indigo"><span>Young's Modulus</span><strong id="kpiE">—</strong><small>GPa</small></div>
+            <div class="kpi green"><span>0.2% Yield Strength</span><strong id="kpiYield">—</strong><small>MPa</small></div>
+            <div class="kpi red"><span>UTS (Peak Stress)</span><strong id="kpiUts">—</strong><small>MPa</small></div>
+            <div class="kpi purple"><span>Elongation</span><strong id="kpiElong">—</strong><small>%</small></div>
+            <div class="kpi navy"><span>Max Load</span><strong id="kpiLoad">—</strong><small>N</small></div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="card chart-card">
+              <div class="card-head">
+                <h3>Stress–Strain Curve</h3>
+                <div class="legend-pills">
+                  <span class="dot elastic"></span> Elastic
+                  <span class="dot plastic"></span> Plastic
+                  <span class="dot uts"></span> UTS Peak
+                </div>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="stressStrainChart"></canvas>
+              </div>
+              <p class="hint">Engineering Strain is dimensionless (no unit). Hover over any point for live region, stress, strain, and force.</p>
+            </div>
+
+            <div class="card chart-card small">
+              <div class="card-head">
+                <h3>Energy Absorption</h3>
+                <span class="muted">MJ/m³</span>
+              </div>
+              <div class="canvas-wrap donut">
+                <canvas id="energyChart"></canvas>
+              </div>
+              <div class="energy-summary">
+                <div>Total: <strong id="eTotal">—</strong></div>
+                <div>Elastic: <strong id="eElastic">—</strong></div>
+                <div>Plastic: <strong id="ePlastic">—</strong></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 2: HISTORY & BATCH EXPORT -->
+    <section id="tab-history" class="tab-panel">
+      <div class="card">
+        <div class="history-toolbar">
+          <div>
+            <h2>Testing, Lab Report & CSV History</h2>
+            <p class="muted">Select 1, 2, 3, 5, or all saved tests to generate a single combined professional PDF Lab Report or CSV file.</p>
+          </div>
+          <div class="toolbar-actions">
+            <button id="btnSelectAll" class="btn btn-light">Select All</button>
+            <button id="btnSelectNone" class="btn btn-light">Clear Selection</button>
+            <button id="btnBatchPdf" class="btn btn-purple">📄 Generate Selected PDF (<span id="selCountPdf">0</span>)</button>
+            <button id="btnBatchCsv" class="btn btn-green">📊 Export Selected CSV (<span id="selCountCsv">0</span>)</button>
+            <button id="btnClearHistory" class="btn btn-danger">Delete All History</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:38px;"><input type="checkbox" id="chkMaster" /></th>
+                <th>Tested On</th>
+                <th>Material</th>
+                <th>Geometry</th>
+                <th>UTS (MPa)</th>
+                <th>E (GPa)</th>
+                <th>% Elong.</th>
+                <th>Last PDF Generated</th>
+                <th>Last CSV Generated</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody">
+              <tr><td colspan="10" class="empty">No tests saved yet. Run an analysis and click <strong>Save to History</strong>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="materials.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
